@@ -448,7 +448,35 @@ int main() {
   {
     CHECK(wc_roll_input_allowed(false), "roll input allowed before generation");
     CHECK(!wc_roll_input_allowed(true), "roll input blocked while result secrets exist");
+    CHECK(wc_generate_allowed(false), "generation allowed with no wallet");
+    CHECK(!wc_generate_allowed(true), "re-generation blocked while a wallet exists");
   }
+
+  // 14b) roll statistics + sanity warnings
+  {
+    WcRollStats st;
+    const char* t = "112233445566";  // 6 pairs, all ties
+    wc_roll_stats(t, strlen(t), &st);
+    CHECK(st.ties == 6 && st.vnBits == 0, "stats: tie pairs");
+    CHECK(st.maxStreak == 2, "stats: streak");
+    for (int f = 0; f < 6; ++f) CHECK(st.faces[f] == 2, "stats: face histogram");
+    CHECK(wc_roll_warnings(&st, 12, true) == WC_WARN_LOW_COUNT, "warn: low count only");
+    CHECK(wc_roll_warnings(&st, 12, false) == 0, "warn: no low-count outside VN");
+
+    const char* s2 = "1111111125";  // streak 8, faces 3/4/6 missing
+    wc_roll_stats(s2, strlen(s2), &st);
+    uint32_t w = wc_roll_warnings(&st, strlen(s2), false);
+    CHECK(w & WC_WARN_LONG_STREAK, "warn: long streak");
+    CHECK((w & (WC_WARN_MISSING_FACE0 << 2)) && (w & (WC_WARN_MISSING_FACE0 << 3)) &&
+          (w & (WC_WARN_MISSING_FACE0 << 5)), "warn: missing faces 3,4,6");
+    CHECK(!(w & WC_WARN_MISSING_FACE0) && !(w & (WC_WARN_MISSING_FACE0 << 1)), "warn: faces 1,2 present");
+
+    char big[400];  // 200 pairs: 100 ties -> 50% tie rate
+    for (int i = 0; i < 400; i += 4) { big[i] = '1'; big[i+1] = '1'; big[i+2] = (char)('1' + (i/4) % 5 + 1); big[i+3] = '1'; }
+    wc_roll_stats(big, 400, &st);
+    CHECK(wc_roll_warnings(&st, 400, false) & WC_WARN_TIE_RATE, "warn: tie rate");
+  }
+  printf("roll stats + warnings checked\n");
   printf("result-state policy: secret lock checked\n");
 
   // 15) full hybrid KAT: fake HWRNG + transcript -> entropy -> mnemonic -> address

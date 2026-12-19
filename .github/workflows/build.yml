@@ -26,6 +26,19 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
           ASAN_OPTIONS: halt_on_error=1:abort_on_error=1
 
+  ui-preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      - name: Render every screen on the host (fails if any BIP39 word overflows)
+        run: bash tools/ui_preview/build.sh
+      - name: Upload screen previews
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: ui-preview
+          path: .tmp/ui_preview/
+
   platformio:
     runs-on: ubuntu-24.04
     steps:
@@ -39,10 +52,24 @@ jobs:
         run: python -m pip install --require-hashes -r requirements-build.txt
       - name: Build firmware
         run: python -m platformio run
+      - name: Rebuild from a second directory and require identical bytes
+        run: |
+          # proves the build is path-independent: what users rebuild locally
+          # must hash the same as the published asset
+          cp -a "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rebuild"
+          cd "$RUNNER_TEMP/rebuild"
+          rm -rf .pio/build
+          python -m platformio run
+          a=$(sha256sum "$GITHUB_WORKSPACE/.pio/build/cardputer_adv_launcher/firmware.bin" | cut -d' ' -f1)
+          b=$(sha256sum .pio/build/cardputer_adv_launcher/firmware.bin | cut -d' ' -f1)
+          echo "first build:  $a"
+          echo "second build: $b"
+          test "$a" = "$b"
       - name: Prepare firmware assets
         run: |
           cp .pio/build/cardputer_adv_launcher/firmware.bin DiceWallet-cardputer-adv.bin
           sha256sum DiceWallet-cardputer-adv.bin > DiceWallet-cardputer-adv.bin.sha256
+          cat DiceWallet-cardputer-adv.bin.sha256
       - name: Upload firmware artifact
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
@@ -55,7 +82,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-    needs: [host-tests, platformio]
+    needs: [host-tests, ui-preview, platformio]
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Download CI-built firmware
@@ -73,4 +100,4 @@ jobs:
           gh release create -R "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" \
             "$BIN" "$SHA" \
             --title "$GITHUB_REF_NAME" \
-            --notes "CI-built Cardputer ADV firmware. Built by GitHub Actions from tag $GITHUB_REF_NAME after host crypto/vector tests and firmware build both passed."
+            --notes "CI-built Cardputer ADV firmware from tag $GITHUB_REF_NAME. Host crypto tests, UI layout checks and a two-directory reproducible build all passed. sha256: $(cut -d' ' -f1 "$SHA")"

@@ -23,10 +23,12 @@
 
 - The mnemonic is displayed on-device for backup. Treat it as the wallet's private key.
 - The raw private key and seed are never displayed, exported, or written to SD.
-- No Arduino `String` exists in any path carrying roll/entropy/mnemonic/address data — fixed buffers and `snprintf` slices only. The address page stays locked until the 4-word backup quiz passes.
+- The firmware contains no Arduino `String` at all: rolls, entropy, mnemonic, address and all UI/report text use fixed buffers (`snprintf`/`printf` only). The address page stays locked until the 4-word backup quiz passes.
+- Screens are drawn into one off-screen RGB565 canvas and pushed in a single frame. Every redraw overwrites every canvas pixel, so the next screen after clear-all leaves no rendered words in RAM. The recovery-word copy used for drawing is wiped right after each word is drawn.
 - All secret-bearing temporaries in `lib/wallet_core` (HMAC pads, PBKDF2 U/T blocks, SLIP-0010 intermediate keys and chaincodes, the ed25519 private-key temporary, UTF-8 normalization buffers, entropy and seed copies) are wiped with volatile writes (`wc_secure_zero`) before they leave scope or are freed.
-- Firmware wipes rolls, mnemonic, and address buffers on clear-all.
-- The SD report contains only: sanity verdict, counters, face histogram, audit fingerprint, public address, fixed-empty-passphrase metadata, backup-verified flag, and explicit `*_saved=false` flags.
+- Clear-all (`del` then `Y`) wipes the rolls, mnemonic, the per-word offsets and lengths (these reveal word lengths), quiz positions and input, fingerprint, address, HWRNG display sample and the recent-roll buffer, and deletes the SD report.
+- A wallet, once generated, locks both dice input and generation until clear-all. Pressing `ok` again cannot re-generate: in hybrid mode that would draw fresh HWRNG output and silently replace the words the user may already have written down.
+- The SD report contains only public metadata: event, firmware version and commit, mode, counters, face histogram, sanity-warning flags, audit fingerprint, the address (only after the backup check), the backup-verified flag and the fixed-empty-passphrase note. It never contains rolls, entropy, mnemonic, seed, keys or any HWRNG sample.
 
 ## BIP39 passphrase policy
 
@@ -41,7 +43,9 @@ At boot the device offers three extraction modes:
 - Von Neumann (default): roll pairs with equal values are dropped, the rest
   produce unbiased bits. Recommended. ~615 rolls typical for 256 bits.
 - Raw dice: 100 rolls -> X in [0, 6^100); L = 5·2^256. X >= L: whole batch
-  rejected (~11.4% of batches, UI says re-roll). X < L: entropy = X mod 2^256
+  rejected (~11.4% of batches). The firmware then discards all 100 rolls
+  itself: re-rolling only some of them (e.g. undoing the last roll) would
+  make the accepted output non-uniform. X < L: entropy = X mod 2^256
   — exactly uniform for fair independent dice (5 preimages per output), and
   dice bias is NOT corrected by any part of this path. The UI marks raw mode
   "Not recommended" and the sanity page flags it.
@@ -60,18 +64,24 @@ At boot the device offers three extraction modes:
   HWRNG is collected at the last possible moment (after entropy entry and
   radio verification), never at boot or mode selection. The SD report
   records metadata only (mode, rolls, conditioner, sample bytes, combiner,
-  domain version) — never transcripts, digests, or HWRNG samples.
+  domain version), never transcripts, digests, or HWRNG samples. Ten 1-6
+  values derived from the first HWRNG block are shown on the device's
+  Entropy check page as a visual "different every time" check; they are not
+  written anywhere.
 
 ## Radio posture
 
-- Wi-Fi and Bluetooth are disabled at boot, and state is re-verified after initialization, immediately before derivation, and again inside hybrid wallet derivation. Any failed verification shows `RADIO STATE ERROR` and blocks generation (fail closed).
+- Wi-Fi and Bluetooth are disabled at boot. Generation requires both that the boot-time shutdown succeeded and that the live controller state still reads off; this is re-checked immediately before derivation and again right before HWRNG sampling. Any failure shows `RADIO ERROR` in the status rail and blocks generation (fail closed).
 
 ## Device trust / firmware integrity
 
 Build provenance answers one question only: does this binary correspond to
-this source? (boot screen shows `firmware_version git-sha`, rebuild + hash
-comparison is documented in the README). It does NOT answer: can
-unauthorized firmware run on this physical device?
+this source? The boot screen shows the version and the source commit. Builds
+are reproducible: every dependency is pinned to an immutable git commit (not a
+registry version that can be yanked), machine paths are stripped with
+`-ffile-prefix-map`, and CI builds twice from different directories and fails
+unless the hashes match. It does NOT answer: can unauthorized firmware run on
+this physical device?
 
 Current position (deliberate, open-verifiable-device model):
 
@@ -124,7 +134,23 @@ bash tests/build_host_test.sh && ./tests/host_test/host_test
 
 CI executes the host tests on every push and PR; tag releases publish only after host tests and the firmware build both pass.
 
-Hardware-in-the-loop tests (scripted 615-roll replay, fingerprint reproducibility) have not been performed; run them before relying on this firmware for real funds.
+The screen layer (`src/ui.cpp`) is compiled on the host as well and renders every
+screen to PNG (`tools/ui_preview`); CI fails if any BIP39 word would overflow its card.
+
+## Hardware checklist (not yet performed)
+
+Host tests cannot cover the following. Run them on a real device before relying
+on this firmware for real funds:
+
+1. Scripted roll replay: type the `vn` transcript from `tests/reference_vectors.json`
+   and confirm that the fingerprint, words and address match the vector.
+2. Hybrid mode: build several wallets from the same 100 entries and confirm that the
+   fingerprint and the RNG sample differ every time.
+3. `bootloader_random_enable()` reconfigures the SAR ADC. After a hybrid build,
+   confirm that the battery gauge still reads sensibly (it refreshes every 30 s).
+4. Radios: confirm `RADIO ERROR` appears and generation is blocked if Wi-Fi is
+   forced on (e.g. by a test build).
+5. Clear-all: confirm the SD report is gone and the screen shows no wallet data.
 
 ## Reporting issues
 

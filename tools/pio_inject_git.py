@@ -1,8 +1,9 @@
 """PlatformIO extra script: embed the git commit SHA into the firmware.
 
-Defines FW_GIT_SHA="<short-sha>[+]" (+ = dirty worktree at build time) and
-FW_GIT_TAG for tagged builds, so a flashed binary can be traced to the exact
-source commit it was compiled from.
+Defines FW_GIT_SHA="<short-sha>[+]" (+ = dirty worktree at build time), so a
+flashed binary can be traced to the exact source commit it was compiled from,
+and strips machine-specific paths so the same commit builds byte-identical
+firmware anywhere.
 """
 import subprocess
 Import("env")
@@ -24,14 +25,20 @@ if not sha and os.environ.get("GITHUB_SHA"):
     sha = os.environ["GITHUB_SHA"][:12]
 if not sha:
     raise RuntimeError("Cannot determine firmware source commit; refusing untraceable build")
-tag = _git("describe", "--tags", "--exact-match")
-if not tag and os.environ.get("GITHUB_REF_TYPE") == "tag":
-    tag = os.environ.get("GITHUB_REF_NAME", "")
 dirty = "+" if _git("status", "--porcelain") else ""
-os.makedirs(".tmp", exist_ok=True)
+
+# Path-independent builds: strip the checkout path and the PlatformIO home
+# (packages/framework sources) from __FILE__ strings and debug info, so the
+# same commit produces the same firmware.bin on any machine / directory.
+project_dir = env.subst("$PROJECT_DIR")
+core_dir = env.subst("$PROJECT_CORE_DIR")
+prefix_maps = [
+    "-ffile-prefix-map=%s=." % project_dir,
+    "-ffile-prefix-map=%s=PIO_CORE" % core_dir,
+]
+env.Append(CCFLAGS=prefix_maps)
 
 env.Append(CPPDEFINES=[
     "FW_GIT_SHA=\\\"%s%s\\\"" % (sha, dirty),
-    "FW_GIT_TAG=\\\"%s\\\"" % (tag or "-"),
 ])
-print("git build id: %s%s%s" % (sha, dirty, " tag=" + tag if tag else ""))
+print("git build id: %s%s" % (sha, dirty))

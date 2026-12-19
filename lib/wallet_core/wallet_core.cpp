@@ -126,6 +126,38 @@ bool wc_roll_input_allowed(bool secrets_present) {
   return !secrets_present;
 }
 
+bool wc_generate_allowed(bool secrets_present) {
+  return !secrets_present;
+}
+
+// ---------------- roll statistics ----------------
+void wc_roll_stats(const char* rolls, size_t roll_count, WcRollStats* st) {
+  memset(st, 0, sizeof(*st));
+  char prev = 0;
+  uint16_t streak = 0;
+  for (size_t i = 0; i < roll_count; ++i) {
+    char c = rolls[i];
+    if (c >= '1' && c <= '6') st->faces[c - '1']++;
+    if (c == prev) streak++; else { prev = c; streak = 1; }
+    if (streak > st->maxStreak) st->maxStreak = streak;
+  }
+  for (size_t i = 1; i < roll_count; i += 2) {
+    if (rolls[i - 1] == rolls[i]) st->ties++; else st->vnBits++;
+  }
+}
+
+uint32_t wc_roll_warnings(const WcRollStats* st, size_t roll_count, bool vn_mode) {
+  uint32_t w = 0;
+  if (vn_mode && roll_count < 520) w |= WC_WARN_LOW_COUNT;
+  for (int f = 0; f < 6; ++f) if (st->faces[f] == 0) w |= WC_WARN_MISSING_FACE0 << f;
+  if (st->maxStreak >= 8) w |= WC_WARN_LONG_STREAK;
+  size_t pairs = roll_count / 2;
+  // tie rate outside [0.08, 0.27] with integer math: ties/pairs*100
+  if (pairs >= 100 && (st->ties * 100u < pairs * 8u || st->ties * 100u > pairs * 27u))
+    w |= WC_WARN_TIE_RATE;
+  return w;
+}
+
 // ---------------- keyboard edge parsing ----------------
 void wc_key_edges(const uint8_t* word, size_t word_len, bool enter, bool del,
                   uint32_t mask[WC_ASCII_BUCKETS], bool* prevEnter,

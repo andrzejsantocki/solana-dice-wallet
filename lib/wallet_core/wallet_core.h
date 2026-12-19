@@ -47,6 +47,21 @@ void wc_key_edges(const uint8_t* word, size_t word_len, bool enter, bool del,
                   uint32_t mask[WC_ASCII_BUCKETS], bool* prevEnter,
                   bool* prevDel, WcKeyEdges* out);
 
+// ---- roll statistics / sanity warnings (shared with firmware, host-tested) ----
+// Informational only: these flag obvious entry mistakes, they never prove
+// randomness. vnBits/ties count every complete pair in the transcript.
+struct WcRollStats {
+  uint16_t faces[6];
+  uint16_t vnBits, ties, maxStreak;
+};
+void wc_roll_stats(const char* rolls, size_t roll_count, WcRollStats* st);
+
+#define WC_WARN_LOW_COUNT     (1u << 0)  // VN mode, fewer than 520 rolls
+#define WC_WARN_LONG_STREAK   (1u << 1)  // 8+ identical rolls in a row
+#define WC_WARN_TIE_RATE      (1u << 2)  // equal-pair rate outside 8%..27%
+#define WC_WARN_MISSING_FACE0 (1u << 8)  // bit 8+f: face f+1 never rolled
+uint32_t wc_roll_warnings(const WcRollStats* st, size_t roll_count, bool vn_mode);
+
 // Constant-time equality (volatile reads, no early exit).
 bool wc_ct_equal(const void* a, const void* b, size_t n);
 
@@ -103,6 +118,10 @@ bool wc_slip10_master(const uint8_t* seed, size_t seed_len, uint8_t kL[32],
 // UI policy shared with host tests: once generated secrets exist, dice input
 // remains locked until the explicit clear-all path wipes them.
 bool wc_roll_input_allowed(bool secrets_present);
+// Generation is refused while a wallet exists: in hybrid mode a second build
+// draws fresh HWRNG output and would silently replace the mnemonic the user
+// may already have written down. Clear-all first.
+bool wc_generate_allowed(bool secrets_present);
 // index is the raw child index; 0x80000000 is OR-ed in internally.
 // out buffers may alias the input buffers.
 void wc_slip10_child(const uint8_t kL[32], const uint8_t chaincode[32],
