@@ -36,6 +36,14 @@ prefix_maps = [
     "-ffile-prefix-map=%s=." % project_dir,
     "-ffile-prefix-map=%s=PIO_CORE" % core_dir,
 ]
+# Package dirs may carry an "@version" suffix when several versions are
+# installed side by side (e.g. framework-arduinoespressif32@3.20011.230801):
+# map each used package to a fixed name. Later maps take precedence in GCC.
+platform = env.PioPlatform()
+for pkg in platform.dump_used_packages():
+    pkg_dir = platform.get_package_dir(pkg["name"])
+    if pkg_dir:
+        prefix_maps.append("-ffile-prefix-map=%s=PIO_PKG/%s" % (pkg_dir, pkg["name"]))
 env.Append(CCFLAGS=prefix_maps)
 
 env.Append(CPPDEFINES=[
