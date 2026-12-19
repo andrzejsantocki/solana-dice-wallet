@@ -2,138 +2,193 @@
 
 ![Cardputer ADV dice wallet](assets/cardputer-adv-dice-wallet-hero.png)
 
-Make a Solana wallet from real dice on an offline **M5Stack Cardputer / Cardputer ADV**.
+**Create a Solana wallet with real dice, on a small offline device you control.**
 
-You roll a physical d6 and type each result. The device turns the rolls into 256 bits of
-entropy and shows a 24-word BIP39 recovery phrase. It checks that you wrote the words down,
-then shows the Solana address (as text and as a QR code). Wi-Fi and Bluetooth stay off the
-whole time, and nothing secret is ever saved.
+Most wallets get their randomness from a computer or a phone, and you have to trust that
+it was really random. This project lets you roll the dice yourself. You type the results
+into an [M5Stack Cardputer](https://docs.m5stack.com/en/core/Cardputer) with Wi-Fi and
+Bluetooth switched off. It gives you a standard 24-word recovery phrase and a Solana
+address you can use in Phantom, Solflare or any other wallet.
 
 | | | |
 |---|---|---|
-| ![mode](assets/screens/01_mode_1.png) | ![rolls](assets/screens/02_rolls_vn.png) | ![words](assets/screens/04_page_1.png) |
-| ![quiz](assets/screens/06_quiz.png) | ![address](assets/screens/04_page_5_unlocked.png) | ![check](assets/screens/04_page_7.png) |
+| ![Choose a method](assets/screens/01_mode_1.png) | ![Roll the dice](assets/screens/02_rolls_vn.png) | ![Your words](assets/screens/04_page_1.png) |
+| ![Check your backup](assets/screens/06_quiz.png) | ![Your address](assets/screens/04_page_5_unlocked.png) | ![Entropy check](assets/screens/04_page_7.png) |
 
-<sub>Screens are rendered on a PC from the real firmware drawing code (`tools/ui_preview`).
-They show a public test vector. Never send funds to it.</sub>
+<sub>The screenshots show a public test wallet. Never send money to it.</sub>
 
-## How it works
+---
 
-1. **Choose an entropy source** (keys `1`-`3` or `;` `.`, then `ok`):
-   - **Von Neumann** (recommended): about 615 rolls. Each pair of rolls gives one bit
-     (lower then higher = 0, higher then lower = 1, equal = discarded), which cancels any
-     fixed bias of an uneven die. You need 256 bits.
-   - **Fair dice**: exactly 100 rolls, converted exactly into 256 uniform bits. This does
-     **not** correct bias, so use it only with precision dice. About 11% of batches are
-     rejected; the device then discards all 100 rolls and you roll again.
-   - **Dice + chip RNG**: 100 rolls, hashed and XOR-combined with 512 bytes from the
-     ESP32-S3 hardware RNG. The chip RNG is the main source and the dice are a backup
-     against it failing.
-2. **Roll.** Press `1`-`6` once per roll (one full press is one roll, and pressing two keys
-   together is ignored). `del` undoes the last roll. A face histogram and progress bar show
-   where you are.
-3. **Create.** Press `ok`. The device checks again that the radios are off, derives the
-   wallet, and shows the 24 words on 4 pages of 6.
-4. **Check your backup.** Press `ok` on a words page and type the 4 words it asks for. If
-   any word is wrong, the check starts over.
-5. **Get the address.** The address page unlocks after the check: base58 text plus a QR
-   code. Restore the 24 words in a wallet app (Solflare: advanced import, path
-   `m/44'/501'/0'/0'`) and confirm that the address matches exactly before you deposit.
-6. **Erase.** Press `del`, then `Y`. This wipes every buffer, the screen and the SD report.
+## What you need
 
-Keys: `;` `,` = previous, `.` `/` = next, `` ` `` = esc, `ok` = Enter.
+- An **M5Stack Cardputer** or **Cardputer ADV** with
+  [M5Launcher](https://github.com/bmorcelli/Launcher) installed
+- A **six-sided die** (any die works with the recommended method)
+- **Paper and pen** for writing down your 24 words
+- About **20 minutes**
+- *(Optional)* A microSD card, if you want a log file without any secrets in it
 
-## Crypto contract
+## Install
+
+1. Go to the [latest release](https://github.com/andrzejsantocki/solana-dice-wallet/releases/latest)
+   and download `DiceWallet-cardputer-adv.bin`.
+2. Copy it to a FAT32 microSD card, or upload it through the Launcher web page.
+3. On the Cardputer, open Launcher, pick the file and install it.
+
+## Make a wallet, step by step
+
+**1. Pick a method.** Use `;` and `.` (or press `1`, `2` or `3`) and confirm with `ok`.
+
+| Method | Rolls | Choose it when… |
+|---|---|---|
+| **1. Von Neumann** *(recommended)* | about 615 | You have any ordinary die. Works even if the die is a little uneven. |
+| **2. Fair dice** | exactly 100 | You own precision casino dice. Faster, but an uneven die weakens the result. |
+| **3. Dice + chip RNG** | exactly 100 | You want speed. Mixes your rolls with the chip's built-in random generator. |
+
+**2. Roll.** Roll the die and press the number that came up (`1` to `6`), once per roll.
+Made a typo? `del` removes the last roll. The progress bar shows how far you are.
+
+**3. Create.** When the bar is full, press `ok`. After a few seconds you see your
+**24 words**, 6 per page. Write all of them down in order. Press `/` for the next page.
+
+**4. Prove you wrote them down.** Press `ok`. The device asks for 4 of your words at random.
+Type them from your paper. If one is wrong, the check starts over. Nothing is lost, so just
+look at your paper again.
+
+**5. Get your address.** After the check passes, the address appears as text and as a QR
+code. You can scan it with your phone.
+
+**6. Test before you deposit.** Import the 24 words into a wallet app and make sure it
+shows **exactly the same address**. In Solflare, use the advanced import and choose the
+path `m/44'/501'/0'/0'` if the address doesn't match at first.
+
+**7. Erase.** Press `del`, then `Y`. Everything is wiped from the device, including the
+SD log.
+
+### Keys at a glance
+
+| Key | What it does |
+|---|---|
+| `1` … `6` | Enter a roll |
+| `ok` (Enter) | Confirm / create wallet / start the backup check |
+| `del` | Undo the last roll, or erase the wallet (asks `Y` / `N` first) |
+| `;` `,` and `.` `/` | Previous / next page |
+| `` ` `` (Esc) | Go back |
+
+---
+
+## Is it safe?
+
+**What the device does for you:**
+
+- Wi-Fi and Bluetooth are turned off at startup and checked again before every wallet is
+  made. If the device can't confirm they are off, it refuses to continue and shows
+  **RADIO ERROR**.
+- Your words, rolls and keys are **never saved** anywhere. The optional SD log only holds
+  public details: the address, statistics and a fingerprint.
+- The address stays hidden until you prove that you wrote the words down.
+- Once a wallet exists, the device won't make another one until you erase it, so it can't
+  swap out words you've already written down.
+- Erasing wipes the memory, the screen and the SD log.
+
+**What it can't protect against:**
+
+- Someone with physical access to the device could install different firmware. Treat it
+  like a notebook full of secrets: keep it with you.
+- Your paper backup **is** the wallet. Anyone who sees your 24 words can take the funds.
+- This firmware is new and has not had an independent audit. Try it with small amounts first.
+
+The full technical threat model is in [SECURITY.md](SECURITY.md).
+
+---
+
+## For developers
+
+<details>
+<summary><b>How the cryptography works</b></summary>
 
 ```text
 physical d6 rolls
 → Von Neumann extraction | exact base-6 rejection (fair dice) | SHA256(dice) XOR SHA256(HWRNG)
 → entropy[32]
-→ BIP39: 24 words (256-bit ENT + 8-bit checksum), English wordlist
+→ BIP39: 24 words (256-bit entropy + 8-bit checksum), English wordlist
 → PBKDF2-HMAC-SHA512(words, "mnemonic", 2048) = seed[64]   (empty passphrase, always)
 → SLIP-0010 ed25519, hardened path m/44'/501'/0'/0'
 → ed25519 public key → base58 = Solana address
 ```
 
-Audit fingerprint shown on the device: `SHA256("DiceWallet audit v1" || entropy)`. It is
-public, and it lets you compare runs without revealing the entropy.
+- **Von Neumann:** each pair of rolls gives one bit: lower then higher = 0, higher then
+  lower = 1, equal = thrown away. This cancels any fixed bias of the die.
+- **Fair dice:** 100 rolls form a number below 6¹⁰⁰. About 11% of batches are rejected so
+  that the result is exactly uniform. The device then discards all 100 rolls.
+- **Dice + chip RNG:** the hardware RNG is the main source. The dice protect you if it
+  fails without being noticed. Health checks stop generation if the RNG output looks
+  broken.
+- **Audit fingerprint:** `SHA256("DiceWallet audit v1" || entropy)`. It is public and lets
+  you compare runs without revealing anything secret.
 
-Details of each mode, the HWRNG health checks and the threat model are in
-[SECURITY.md](SECURITY.md).
+</details>
 
-## Install
+<details>
+<summary><b>Build it yourself and check the release</b></summary>
 
-1. Download `DiceWallet-cardputer-adv.bin` and its `.sha256` from the
-   [latest release](https://github.com/andrzejsantocki/solana-dice-wallet/releases), and check the hash.
-2. Copy the `.bin` to a FAT32 SD card (or upload it through the Launcher Web UI).
-3. In M5Launcher: SD → select the binary → install → reboot.
-
-The boot screen shows the version, and the hint bar shows the 12-character source commit
-the firmware was built from.
-
-## Build it yourself (and prove the binary matches)
+Builds are **reproducible**: the same source always produces the same bytes, on any
+machine. CI checks this on every push. To confirm a release was built from this code:
 
 ```bash
 git clone https://github.com/andrzejsantocki/solana-dice-wallet.git
 cd solana-dice-wallet
-git checkout v0.6.0                          # or the commit shown on the device
+git checkout v0.6.0                       # or the commit shown on the device's first screen
 
-pip install --require-hashes -r requirements-build.txt   # pinned PlatformIO
+pip install --require-hashes -r requirements-build.txt
 python -m platformio run
 sha256sum .pio/build/cardputer_adv_launcher/firmware.bin
-# must equal the .sha256 published with the release
+# must equal the .sha256 file attached to the release
 ```
 
-Builds are reproducible. The toolchain (`espressif32@6.4.0`) and every library are pinned
-to exact git commits in `platformio.ini`. Machine-specific paths are stripped at compile
-time, so the same commit gives the same bytes on any machine. CI enforces this by
-building twice from different directories and requiring identical hashes. Release assets
-are built only by CI from the tag, after every check has passed.
+</details>
 
-## Tests
+<details>
+<summary><b>Tests and screen previews</b></summary>
 
 ```bash
 SANFLAGS="-fsanitize=address,undefined" bash tests/build_host_test.sh
-./tests/host_test/host_test        # ALL HOST TESTS PASSED
+./tests/host_test/host_test        # → ALL HOST TESTS PASSED
 bash tools/ui_preview/build.sh     # renders every screen to .tmp/ui_preview/*.png
 ```
 
-`lib/wallet_core` is the exact code that runs on the device. The host tests compile it on
-a PC and check it against:
+The crypto code in `lib/wallet_core` is the exact code that runs on the device. The host
+tests compile it on a PC and check it against official BIP39 and SLIP-0010 test vectors,
+Solana addresses cross-checked with two independent libraries, and full roll-to-address
+runs for all three methods.
 
-- official BIP39 vectors (trezor/python-mnemonic, 256-bit) and SLIP-0010 ed25519 vectors
-- Solana `m/44'/501'/0'/0'` addresses cross-checked between PyNaCl and `cryptography`
-- end-to-end known-answer tests: a fixed roll transcript → entropy → fingerprint → words → address
-  (Von Neumann, fair-dice and hybrid modes)
-- HWRNG health checks (stuck output, repeated bytes, short cycles), the hybrid combiner and
-  domain separation
-- keyboard edge parsing, roll statistics and warnings, the wallet-lock policy, API bounds,
-  and constant-time comparison
+The screen previews use the real drawing code. They fail if any of the 2048 BIP39 words
+doesn't fit on screen.
 
-The UI preview fails if any of the 2048 BIP39 words does not fit its card on screen.
+Not yet done: hardware-in-the-loop testing on a real device. See the checklist in
+[SECURITY.md](SECURITY.md).
 
-Regenerating vectors (needs `pynacl` and `cryptography`): `python tools/reference.py`, then
-`python tools/gen_test_vectors.py`.
+</details>
 
-Hardware-in-the-loop testing (scripted roll replay on a real device) has not been done.
-See the hardware checklist in [SECURITY.md](SECURITY.md) before you trust this with real funds.
+<details>
+<summary><b>Project layout</b></summary>
 
-## Project layout
-
-| Path | What |
+| Path | What's inside |
 |---|---|
-| `lib/wallet_core/` | All crypto and input logic, shared by the firmware and host tests |
-| `src/main.cpp` | Firmware state machine (keys, radios, SD, wallet build) |
-| `src/ui.cpp` | Every screen, drawn off-screen and pushed in one frame |
-| `src/wc_platform_esp.cpp` | mbedtls SHA and ESP32-S3 hardware RNG |
-| `tests/` | Host test harness and vectors |
-| `tools/` | Vector generators, wordlist tool, build-id injector, UI preview |
+| `lib/wallet_core/` | All crypto and input logic, shared by the firmware and the tests |
+| `src/main.cpp` | The firmware: keys, radios, SD card, making the wallet |
+| `src/ui.cpp` | Every screen |
+| `src/wc_platform_esp.cpp` | Hardware SHA and the ESP32-S3 random generator |
+| `tests/` | Host tests and test vectors |
+| `tools/` | Vector generators, screen previewer, build helpers |
 
-## Vendored libraries
+Vendored libraries: [orlp/ed25519](https://github.com/orlp/ed25519) (public domain),
+[utf8proc](https://github.com/JuliaStrings/utf8proc) v2.10.0 (MIT), and the BIP39 English
+wordlist (MIT).
 
-- `lib/ed25519`: orlp/ed25519 (public domain / CC0), with UBSan-clean shifts and a wipe of the scalar-mult temporary
-- `lib/utf8proc`: JuliaStrings utf8proc v2.10.0 (MIT)
-- `lib/bip39`: BIP39 English wordlist (MIT, bitcoin/bips)
+</details>
 
-History: this project was previously published as
-`solana-dice-bip39-wallet-generator-esp32` (v0.1–v0.5).
+---
+
+*Earlier versions (v0.1–v0.5) were published as
+[solana-dice-bip39-wallet-generator-esp32](https://github.com/andrzejsantocki/solana-dice-bip39-wallet-generator-esp32).*
